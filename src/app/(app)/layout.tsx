@@ -2,11 +2,13 @@ import Link from "next/link";
 import { exigirUsuario } from "@/lib/auth";
 import { sair } from "@/app/login/actions";
 import { NavegacaoInferior, NavegacaoSuperior } from "@/components/navegacao";
+import { AvisosProvider } from "@/components/avisos";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const usuario = await exigirUsuario();
 
   return (
+    <AvisosProvider>
     <div className="flex min-h-full flex-1 flex-col">
       <header className="sticky top-0 z-30 bg-slate-900 text-white pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-4 px-4">
@@ -42,5 +44,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
       <NavegacaoInferior />
     </div>
+    </AvisosProvider>
   );
 }
