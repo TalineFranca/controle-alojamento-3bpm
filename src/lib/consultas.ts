@@ -50,3 +50,20 @@ export async function buscarPoliciaisAtivos(): Promise<PolicialResumo[]> {
     compararNomes(a.nome_guerra, b.nome_guerra),
   );
 }
+
+export async function buscarPoliciais(): Promise<Policial[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("policiais")
+    .select(
+      "id, nome_completo, nome_guerra, posto_graduacao, matricula, sexo, telefone, ativo, created_at",
+    );
+
+  if (error) {
+    throw new Error(`Falha ao carregar os policiais: ${error.message}`);
+  }
+
+  return ((data ?? []) as Policial[]).sort((a, b) =>
+    compararNomes(a.nome_guerra, b.nome_guerra),
+  );
+}
