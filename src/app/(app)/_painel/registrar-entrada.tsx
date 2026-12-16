@@ -5,7 +5,8 @@ import { Modal } from "@/components/modal";
 import { Campo } from "@/components/campo";
 import { MensagemErro } from "@/components/mensagem-erro";
 import { useAvisar } from "@/components/avisos";
-import { CORES_ALOJAMENTO, CORES_SEXO } from "@/components/cores";
+import { CamposSexoCirculo } from "@/components/campos-sexo-circulo";
+import { CORES_ALOJAMENTO } from "@/components/cores";
 import {
   classeBotaoPrimario,
   classeBotaoSecundario,
@@ -16,7 +17,15 @@ import { agoraParaInput } from "@/lib/datas";
 import { formatarTelefone } from "@/lib/telefone";
 import { normalizar } from "@/lib/texto";
 import { MAX_IDENTIFICACAO, MAX_TELEFONE } from "@/lib/validacao-policial";
-import { ALOJAMENTO_POR_SEXO, NOME_ALOJAMENTO, NOME_SEXO, type Sexo } from "@/lib/tipos";
+import {
+  alojamentoDoPolicial,
+  descreverPolicial,
+  NOME_ALOJAMENTO,
+  NOME_CURTO_ALOJAMENTO,
+  type Alojamento,
+  type Circulo,
+  type Sexo,
+} from "@/lib/tipos";
 import type { PolicialResumo } from "@/lib/consultas";
 import { registrarEntrada } from "../acoes-estadias";
 import { CampoPrevisao } from "./campo-previsao";
@@ -57,6 +66,7 @@ function FormularioEntrada({
   const [identificacao, setIdentificacao] = useState("");
   const [telefone, setTelefone] = useState("");
   const [sexoNovo, setSexoNovo] = useState<Sexo | "">("");
+  const [circuloNovo, setCirculoNovo] = useState<Circulo | "">("");
   const [dataEntrada, setDataEntrada] = useState(agoraParaInput);
   const [previsao, setPrevisao] = useState("");
   const [erro, setErro] = useState<string | null>(null);
@@ -71,6 +81,14 @@ function FormularioEntrada({
   }, [busca, policiais]);
 
   const sexo: Sexo | "" = modo === "novo" ? sexoNovo : (selecionado?.sexo ?? "");
+  const alojamento: Alojamento | null =
+    modo === "novo"
+      ? sexoNovo
+        ? alojamentoDoPolicial(sexoNovo, circuloNovo || null)
+        : null
+      : selecionado
+        ? alojamentoDoPolicial(selecionado.sexo, selecionado.circulo)
+        : null;
 
   function trocarModo(novo: Modo) {
     setModo(novo);
@@ -93,6 +111,14 @@ function FormularioEntrada({
     }
     if (modo === "novo" && !sexoNovo) {
       setErro("Selecione o sexo do policial.");
+      return;
+    }
+    if (!alojamento) {
+      setErro(
+        modo === "novo"
+          ? "Informe se o policial é praça ou oficial."
+          : "Atualize o cadastro deste policial em Policiais informando se é praça ou oficial.",
+      );
       return;
     }
     if (!previsao) {
@@ -158,7 +184,7 @@ function FormularioEntrada({
                   <span className="min-w-0 font-semibold text-slate-900">
                     {policial.identificacao}
                   </span>
-                  <EtiquetaSexo sexo={policial.sexo} />
+                  <EtiquetaAlojamento policial={policial} />
                 </button>
               </li>
             ))}
@@ -190,7 +216,7 @@ function FormularioEntrada({
               <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
                 <div className="min-w-0">
                   <p className="font-semibold text-slate-900">{selecionado.identificacao}</p>
-                  <p className="text-xs text-slate-500">{NOME_SEXO[selecionado.sexo]}</p>
+                  <p className="text-xs text-slate-500">{descreverPolicial(selecionado)}</p>
                 </div>
                 <button
                   type="button"
@@ -240,38 +266,22 @@ function FormularioEntrada({
                 />
               </Campo>
 
-              <fieldset className="flex flex-col gap-1.5">
-                <legend className="mb-1.5 text-sm font-medium text-slate-700">Sexo</legend>
-                <div className="grid grid-cols-2 gap-3">
-                  {(["F", "M"] as const).map((opcao) => (
-                    <label
-                      key={opcao}
-                      className={`flex h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-slate-900/30 ${
-                        sexoNovo === opcao
-                          ? CORES_SEXO[opcao].opcao
-                          : "border-slate-300 bg-white text-slate-700"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="sexo"
-                        value={opcao}
-                        checked={sexoNovo === opcao}
-                        onChange={() => {
-                          setSexoNovo(opcao);
-                          setErro(null);
-                        }}
-                        className="sr-only"
-                      />
-                      {NOME_SEXO[opcao]}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
+              <CamposSexoCirculo
+                sexo={sexoNovo}
+                circulo={circuloNovo}
+                aoMudarSexo={(valor) => {
+                  setSexoNovo(valor);
+                  setErro(null);
+                }}
+                aoMudarCirculo={(valor) => {
+                  setCirculoNovo(valor);
+                  setErro(null);
+                }}
+              />
             </>
           )}
 
-          <ResumoAlojamento sexo={sexo} />
+          <ResumoAlojamento sexo={sexo} alojamento={alojamento} />
 
           <Campo rotulo="Leito" htmlFor="leito" opcional>
             <input id="leito" name="leito" maxLength={30} placeholder="Ex.: 12 ou B-3" className={classeInput} />
@@ -351,15 +361,16 @@ function BotaoAba({
   );
 }
 
-function ResumoAlojamento({ sexo }: { sexo: Sexo | "" }) {
-  if (!sexo) {
+function ResumoAlojamento({ sexo, alojamento }: { sexo: Sexo | ""; alojamento: Alojamento | null }) {
+  if (!alojamento) {
     return (
       <p className="rounded-lg border border-dashed border-slate-300 px-3 py-3 text-sm text-slate-500">
-        Escolha o sexo para definir o alojamento.
+        {sexo === "M"
+          ? "Informe se é praça ou oficial para definir o alojamento."
+          : "Escolha o sexo para definir o alojamento."}
       </p>
     );
   }
-  const alojamento = ALOJAMENTO_POR_SEXO[sexo];
   return (
     <div className={`flex items-center gap-2 rounded-lg border px-3 py-3 text-sm ${CORES_ALOJAMENTO[alojamento].opcao}`}>
       <span className={`h-2.5 w-2.5 rounded-full ${CORES_ALOJAMENTO[alojamento].ponto}`} aria-hidden="true" />
@@ -370,10 +381,14 @@ function ResumoAlojamento({ sexo }: { sexo: Sexo | "" }) {
   );
 }
 
-function EtiquetaSexo({ sexo }: { sexo: Sexo }) {
+function EtiquetaAlojamento({ policial }: { policial: PolicialResumo }) {
+  const alojamento = alojamentoDoPolicial(policial.sexo, policial.circulo);
+  if (!alojamento) {
+    return null;
+  }
   return (
-    <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${CORES_SEXO[sexo].selo}`}>
-      {sexo === "F" ? "Fem." : "Masc."}
+    <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${CORES_ALOJAMENTO[alojamento].selo}`}>
+      {NOME_CURTO_ALOJAMENTO[alojamento]}
     </span>
   );
 }

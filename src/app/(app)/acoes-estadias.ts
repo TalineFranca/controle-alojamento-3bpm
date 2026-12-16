@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { dataParaInput, diaValido, inputParaIso } from "@/lib/datas";
 import { traduzirErro } from "@/lib/erros";
 import { textoDoForm } from "@/lib/texto";
-import { ALOJAMENTO_POR_SEXO, type ResultadoAcao, type Sexo } from "@/lib/tipos";
+import { alojamentoDoPolicial, type Circulo, type ResultadoAcao, type Sexo } from "@/lib/tipos";
 import { lerDadosPolicial } from "@/lib/validacao-policial";
 
 const TOLERANCIA_FUTURO_MS = 5 * 60 * 1000;
@@ -75,6 +75,7 @@ export async function registrarEntrada(formData: FormData): Promise<ResultadoAca
     const { error } = await supabase.rpc("registrar_entrada_com_novo_policial", {
       p_identificacao: lidos.dados.identificacao,
       p_sexo: lidos.dados.sexo,
+      p_circulo: lidos.dados.circulo,
       p_telefone: lidos.dados.telefone,
       p_leito: leito || null,
       p_data_entrada: data.iso,
@@ -100,7 +101,7 @@ export async function registrarEntrada(formData: FormData): Promise<ResultadoAca
 
   const { data: policial, error: erroPolicial } = await supabase
     .from("policiais")
-    .select("id, sexo, ativo, identificacao")
+    .select("id, sexo, circulo, ativo, identificacao")
     .eq("id", policialId)
     .maybeSingle();
 
@@ -114,9 +115,17 @@ export async function registrarEntrada(formData: FormData): Promise<ResultadoAca
     return { ok: false, erro: "Este policial está desativado." };
   }
 
+  const alojamento = alojamentoDoPolicial(policial.sexo as Sexo, policial.circulo as Circulo | null);
+  if (!alojamento) {
+    return {
+      ok: false,
+      erro: "Atualize o cadastro deste policial em Policiais informando se é praça ou oficial.",
+    };
+  }
+
   const { error } = await supabase.from("estadias").insert({
     policial_id: policial.id,
-    alojamento: ALOJAMENTO_POR_SEXO[policial.sexo as Sexo],
+    alojamento,
     leito: leito || null,
     observacao: observacao || null,
     previsao_saida: previsao.dia,

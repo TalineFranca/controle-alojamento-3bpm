@@ -15,7 +15,7 @@ import {
 import { formatarDataHora } from "@/lib/datas";
 import { linkTelefone } from "@/lib/telefone";
 import { normalizar } from "@/lib/texto";
-import { NOME_ALOJAMENTO, NOME_SEXO, type Alojamento, type Policial } from "@/lib/tipos";
+import { descreverPolicial, NOME_ALOJAMENTO, type Alojamento, type Policial } from "@/lib/tipos";
 import { alterarSituacaoPolicial } from "./acoes";
 import { FormularioPolicial } from "./formulario-policial";
 
@@ -147,7 +147,7 @@ export function ListaPoliciais({ policiais }: { policiais: PolicialComSituacao[]
                     <SeloSituacao policial={policial} />
                   </div>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    {NOME_SEXO[policial.sexo]}
+                    {descreverPolicial(policial)}
                     {policial.telefone && (
                       <>
                         {" · "}

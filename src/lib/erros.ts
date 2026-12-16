@@ -24,6 +24,9 @@ export function traduzirErro(erro: ErroBanco | null | undefined) {
     if (mensagem.includes("estadias_saida_apos_entrada")) {
       return "A saída não pode ser anterior à entrada.";
     }
+    if (mensagem.includes("policiais_circulo_masculino")) {
+      return "Informe se o policial é praça ou oficial.";
+    }
     return "Algum dado informado é inválido.";
   }
 

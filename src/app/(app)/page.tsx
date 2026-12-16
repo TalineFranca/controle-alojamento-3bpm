@@ -3,7 +3,7 @@ import { CORES_ALOJAMENTO, CORES_PREVISAO } from "@/components/cores";
 import { buscarEstadiasAbertas, buscarPoliciaisAtivos, type EstadiaAberta } from "@/lib/consultas";
 import { formatarDataHora, formatarDuracao, hojeParaInput } from "@/lib/datas";
 import { situacaoPrevisao, type SituacaoPrevisao } from "@/lib/previsao";
-import { ALOJAMENTOS, NOME_ALOJAMENTO, type Alojamento } from "@/lib/tipos";
+import { ALOJAMENTOS, NOME_ALOJAMENTO, NOME_CURTO_ALOJAMENTO, type Alojamento } from "@/lib/tipos";
 import { AlterarPrevisao } from "./_painel/alterar-previsao";
 import { RegistrarEntrada } from "./_painel/registrar-entrada";
 import { RegistrarSaida } from "./_painel/registrar-saida";
@@ -48,10 +48,12 @@ export default async function PainelPage() {
   const presentesIds = new Set(estadias.map((estadia) => estadia.policial.id));
   const disponiveis = ativos.filter((policial) => !presentesIds.has(policial.id));
 
-  const porAlojamento: Record<Alojamento, EstadiaComSituacao[]> = {
-    FEMININO: comSituacao.filter((estadia) => estadia.alojamento === "FEMININO"),
-    MASCULINO: comSituacao.filter((estadia) => estadia.alojamento === "MASCULINO"),
-  };
+  const porAlojamento = Object.fromEntries(
+    ALOJAMENTOS.map((alojamento) => [
+      alojamento,
+      comSituacao.filter((estadia) => estadia.alojamento === alojamento),
+    ]),
+  ) as Record<Alojamento, EstadiaComSituacao[]>;
 
   return (
     <>
@@ -61,7 +63,7 @@ export default async function PainelPage() {
         acoes={<RegistrarEntrada policiais={disponiveis} />}
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         {ALOJAMENTOS.map((alojamento) => {
           const total = porAlojamento[alojamento].length;
           const alertas = resumoAlertas(porAlojamento[alojamento]);
@@ -69,12 +71,13 @@ export default async function PainelPage() {
             <a
               key={alojamento}
               href={`#${alojamento.toLowerCase()}`}
-              className={`rounded-2xl border p-4 transition-colors sm:p-5 ${CORES_ALOJAMENTO[alojamento].card}`}
+              className={`rounded-2xl border p-3 transition-colors sm:p-5 ${CORES_ALOJAMENTO[alojamento].card}`}
             >
               <p className="text-xs font-medium uppercase tracking-wide text-slate-600 sm:text-sm">
-                Alojamento {NOME_ALOJAMENTO[alojamento]}
+                <span className="sm:hidden">{NOME_CURTO_ALOJAMENTO[alojamento]}</span>
+                <span className="hidden sm:inline">{NOME_ALOJAMENTO[alojamento]}</span>
               </p>
-              <p className={`mt-2 text-4xl font-bold tabular-nums sm:text-5xl ${CORES_ALOJAMENTO[alojamento].numero}`}>
+              <p className={`mt-2 text-3xl font-bold tabular-nums sm:text-5xl ${CORES_ALOJAMENTO[alojamento].numero}`}>
                 {total}
               </p>
               <p className="mt-1 text-xs text-slate-600 sm:text-sm">{rotuloPessoas(total)}</p>
@@ -95,7 +98,7 @@ export default async function PainelPage() {
         })}
       </div>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-2 lg:gap-6">
+      <div className="mt-8 flex flex-col gap-8">
         {ALOJAMENTOS.map((alojamento) => (
           <section
             key={alojamento}

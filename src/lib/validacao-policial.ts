@@ -1,5 +1,5 @@
 import { textoDoForm } from "@/lib/texto";
-import type { Sexo } from "@/lib/tipos";
+import type { Circulo, Sexo } from "@/lib/tipos";
 
 export const MAX_IDENTIFICACAO = 150;
 export const MAX_TELEFONE = 20;
@@ -7,6 +7,7 @@ export const MAX_TELEFONE = 20;
 export type DadosPolicial = {
   identificacao: string;
   sexo: Sexo;
+  circulo: Circulo | null;
   telefone: string | null;
 };
 
@@ -16,6 +17,7 @@ export function lerDadosPolicial(
   const identificacao = textoDoForm(formData, "identificacao").replace(/\s+/g, " ");
   const telefone = textoDoForm(formData, "telefone");
   const sexo = textoDoForm(formData, "sexo");
+  const circulo = textoDoForm(formData, "circulo");
 
   if (!identificacao) {
     return { erro: "Preencha a identificação do policial." };
@@ -29,6 +31,16 @@ export function lerDadosPolicial(
   if (sexo !== "F" && sexo !== "M") {
     return { erro: "Selecione o sexo." };
   }
+  if (sexo === "M" && circulo !== "PRACA" && circulo !== "OFICIAL") {
+    return { erro: "Informe se o policial é praça ou oficial." };
+  }
 
-  return { dados: { identificacao, sexo, telefone: telefone || null } };
+  return {
+    dados: {
+      identificacao,
+      sexo,
+      circulo: sexo === "M" ? (circulo as Circulo) : null,
+      telefone: telefone || null,
+    },
+  };
 }

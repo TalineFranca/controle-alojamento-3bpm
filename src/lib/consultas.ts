@@ -5,7 +5,7 @@ import { compararNomes } from "@/lib/texto";
 import { fimDoDiaIso, inicioDoDiaIso } from "@/lib/datas";
 import type { Alojamento, Estadia, Policial, Usuario } from "@/lib/tipos";
 
-export type PolicialResumo = Pick<Policial, "id" | "identificacao" | "sexo">;
+export type PolicialResumo = Pick<Policial, "id" | "identificacao" | "sexo" | "circulo">;
 
 export type EstadiaAberta = Pick<
   Estadia,
@@ -14,7 +14,7 @@ export type EstadiaAberta = Pick<
   policial: PolicialResumo;
 };
 
-const CAMPOS_POLICIAL_RESUMO = "id, identificacao, sexo";
+const CAMPOS_POLICIAL_RESUMO = "id, identificacao, sexo, circulo";
 
 export async function buscarEstadiasAbertas(): Promise<EstadiaAberta[]> {
   const supabase = await createClient();
@@ -55,7 +55,7 @@ export async function buscarPoliciais(): Promise<Policial[]> {
   const { data, error } = await supabase
     .from("policiais")
     .select(
-      "id, identificacao, sexo, telefone, ativo, created_at",
+      "id, identificacao, sexo, circulo, telefone, ativo, created_at",
     );
 
   if (error) {
