@@ -1,5 +1,6 @@
 import { CabecalhoPagina } from "@/components/cabecalho-pagina";
 import { CORES_ALOJAMENTO, CORES_PREVISAO } from "@/components/cores";
+import { ListaPaginada } from "@/components/lista-paginada";
 import { buscarEstadiasAbertas, buscarPoliciaisAtivos, type EstadiaAberta } from "@/lib/consultas";
 import { formatarDataHora, formatarDuracao, hojeParaInput } from "@/lib/datas";
 import { situacaoPrevisao, type SituacaoPrevisao } from "@/lib/previsao";
@@ -40,10 +41,14 @@ export default async function PainelPage() {
   ]);
 
   const hoje = hojeParaInput();
-  const comSituacao: EstadiaComSituacao[] = estadias.map((estadia) => ({
-    ...estadia,
-    situacao: situacaoPrevisao(estadia.previsao_saida, hoje),
-  }));
+  const comSituacao: EstadiaComSituacao[] = estadias
+    .map((estadia) => ({
+      ...estadia,
+      situacao: situacaoPrevisao(estadia.previsao_saida, hoje),
+    }))
+    .sort((a, b) =>
+      (a.previsao_saida ?? "9999-12-31").localeCompare(b.previsao_saida ?? "9999-12-31"),
+    );
 
   const presentesIds = new Set(estadias.map((estadia) => estadia.policial.id));
   const disponiveis = ativos.filter((policial) => !presentesIds.has(policial.id));
@@ -122,8 +127,9 @@ export default async function PainelPage() {
                 Ninguém no alojamento no momento.
               </p>
             ) : (
-              <ul className="flex flex-col gap-2">
-                {porAlojamento[alojamento].map((estadia) => (
+              <ListaPaginada
+                className="flex flex-col gap-2"
+                itens={porAlojamento[alojamento].map((estadia) => (
                   <li
                     key={estadia.id}
                     className={`flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between ${CORES_PREVISAO[estadia.situacao.nivel].borda}`}
@@ -168,7 +174,7 @@ export default async function PainelPage() {
                     </div>
                   </li>
                 ))}
-              </ul>
+              />
             )}
           </section>
         ))}
