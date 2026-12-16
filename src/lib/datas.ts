@@ -116,3 +116,52 @@ export function fimDoDiaIso(dia: string) {
   }
   return new Date(new Date(inicio).getTime() + 24 * 60 * 60 * 1000).toISOString();
 }
+
+const PADRAO_DIA = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function diaParaUtc(dia: string) {
+  const correspondencia = PADRAO_DIA.exec(dia);
+  if (!correspondencia) {
+    return null;
+  }
+  const [, ano, mes, numero] = correspondencia.map(Number);
+  const data = new Date(Date.UTC(ano, mes - 1, numero));
+  if (
+    data.getUTCFullYear() !== ano ||
+    data.getUTCMonth() !== mes - 1 ||
+    data.getUTCDate() !== numero
+  ) {
+    return null;
+  }
+  return data.getTime();
+}
+
+export function diaValido(dia: string) {
+  return diaParaUtc(dia) !== null;
+}
+
+export function somarDias(dia: string, dias: number) {
+  const base = diaParaUtc(dia);
+  if (base === null) {
+    return dia;
+  }
+  return new Date(base + dias * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+export function diasEntre(de: string, ate: string) {
+  const inicio = diaParaUtc(de);
+  const fim = diaParaUtc(ate);
+  if (inicio === null || fim === null) {
+    return null;
+  }
+  return Math.round((fim - inicio) / (24 * 60 * 60 * 1000));
+}
+
+export function formatarDia(dia: string) {
+  const correspondencia = PADRAO_DIA.exec(dia);
+  if (!correspondencia) {
+    return dia;
+  }
+  const [, ano, mes, numero] = correspondencia;
+  return `${numero}/${mes}/${ano}`;
+}

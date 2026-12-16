@@ -11,8 +11,8 @@ export function traduzirErro(erro: ErroBanco | null | undefined) {
   const mensagem = erro.message ?? "";
 
   if (erro.code === "23505") {
-    if (mensagem.includes("policiais_matricula_unica")) {
-      return "Já existe um policial cadastrado com esta matrícula.";
+    if (mensagem.includes("policiais_identificacao_unica")) {
+      return "Já existe um policial cadastrado com esta identificação.";
     }
     if (mensagem.includes("estadias_uma_aberta_por_policial")) {
       return "Este policial já está no alojamento. Registre a saída antes de uma nova entrada.";

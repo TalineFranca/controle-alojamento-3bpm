@@ -3,17 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { exigirUsuario } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { inputParaIso } from "@/lib/datas";
+import { dataParaInput, diaValido, inputParaIso } from "@/lib/datas";
 import { traduzirErro } from "@/lib/erros";
 import { textoDoForm } from "@/lib/texto";
-import {
-  ALOJAMENTO_POR_SEXO,
-  ALOJAMENTOS,
-  NOME_ALOJAMENTO,
-  type Alojamento,
-  type ResultadoAcao,
-  type Sexo,
-} from "@/lib/tipos";
+import { ALOJAMENTO_POR_SEXO, type ResultadoAcao, type Sexo } from "@/lib/tipos";
+import { lerDadosPolicial } from "@/lib/validacao-policial";
 
 const TOLERANCIA_FUTURO_MS = 5 * 60 * 1000;
 const MAX_LEITO = 30;
@@ -33,21 +27,28 @@ function lerDataOpcional(valor: string, rotulo: string) {
   return { iso };
 }
 
+function lerPrevisao(valor: string, entradaIso: string | null) {
+  if (!valor) {
+    return { erro: "Informe a previsão de saída." };
+  }
+  if (!diaValido(valor)) {
+    return { erro: "Previsão de saída inválida." };
+  }
+  const diaEntrada = dataParaInput(entradaIso ?? new Date().toISOString());
+  if (valor < diaEntrada) {
+    return { erro: "A previsão de saída não pode ser anterior à entrada." };
+  }
+  return { dia: valor };
+}
+
 export async function registrarEntrada(formData: FormData): Promise<ResultadoAcao> {
   const usuario = await exigirUsuario();
 
-  const policialId = textoDoForm(formData, "policial_id");
-  const alojamento = textoDoForm(formData, "alojamento") as Alojamento;
+  const novoPolicial = textoDoForm(formData, "modo") === "novo";
   const leito = textoDoForm(formData, "leito");
   const observacao = textoDoForm(formData, "observacao");
   const data = lerDataOpcional(textoDoForm(formData, "data_entrada"), "Data de entrada");
 
-  if (!policialId) {
-    return { ok: false, erro: "Selecione o policial." };
-  }
-  if (!ALOJAMENTOS.includes(alojamento)) {
-    return { ok: false, erro: "Selecione o alojamento." };
-  }
   if (leito.length > MAX_LEITO) {
     return { ok: false, erro: `O leito deve ter no máximo ${MAX_LEITO} caracteres.` };
   }
@@ -58,10 +59,48 @@ export async function registrarEntrada(formData: FormData): Promise<ResultadoAca
     return { ok: false, erro: data.erro };
   }
 
+  const previsao = lerPrevisao(textoDoForm(formData, "previsao_saida"), data.iso ?? null);
+  if (previsao.erro !== undefined) {
+    return { ok: false, erro: previsao.erro };
+  }
+
   const supabase = await createClient();
+
+  if (novoPolicial) {
+    const lidos = lerDadosPolicial(formData);
+    if (lidos.erro !== undefined) {
+      return { ok: false, erro: lidos.erro };
+    }
+
+    const { error } = await supabase.rpc("registrar_entrada_com_novo_policial", {
+      p_identificacao: lidos.dados.identificacao,
+      p_sexo: lidos.dados.sexo,
+      p_telefone: lidos.dados.telefone,
+      p_leito: leito || null,
+      p_data_entrada: data.iso,
+      p_previsao_saida: previsao.dia,
+      p_observacao: observacao || null,
+    });
+
+    if (error) {
+      return { ok: false, erro: traduzirErro(error) };
+    }
+
+    revalidatePath("/", "layout");
+    return {
+      ok: true,
+      mensagem: `${lidos.dados.identificacao} cadastrado(a) e entrada registrada.`,
+    };
+  }
+
+  const policialId = textoDoForm(formData, "policial_id");
+  if (!policialId) {
+    return { ok: false, erro: "Selecione o policial." };
+  }
+
   const { data: policial, error: erroPolicial } = await supabase
     .from("policiais")
-    .select("id, sexo, ativo, nome_guerra, posto_graduacao")
+    .select("id, sexo, ativo, identificacao")
     .eq("id", policialId)
     .maybeSingle();
 
@@ -75,19 +114,12 @@ export async function registrarEntrada(formData: FormData): Promise<ResultadoAca
     return { ok: false, erro: "Este policial está desativado." };
   }
 
-  const alojamentoCorreto = ALOJAMENTO_POR_SEXO[policial.sexo as Sexo];
-  if (alojamento !== alojamentoCorreto) {
-    return {
-      ok: false,
-      erro: `Este policial só pode ficar no Alojamento ${NOME_ALOJAMENTO[alojamentoCorreto]}.`,
-    };
-  }
-
   const { error } = await supabase.from("estadias").insert({
     policial_id: policial.id,
-    alojamento,
+    alojamento: ALOJAMENTO_POR_SEXO[policial.sexo as Sexo],
     leito: leito || null,
     observacao: observacao || null,
+    previsao_saida: previsao.dia,
     registrado_por: usuario.id,
     ...(data.iso ? { data_entrada: data.iso } : {}),
   });
@@ -99,7 +131,52 @@ export async function registrarEntrada(formData: FormData): Promise<ResultadoAca
   revalidatePath("/", "layout");
   return {
     ok: true,
-    mensagem: `Entrada de ${policial.posto_graduacao} ${policial.nome_guerra} registrada.`,
+    mensagem: `Entrada de ${policial.identificacao} registrada.`,
+  };
+}
+
+export async function alterarPrevisao(formData: FormData): Promise<ResultadoAcao> {
+  await exigirUsuario();
+
+  const estadiaId = textoDoForm(formData, "estadia_id");
+  const valor = textoDoForm(formData, "previsao_saida");
+
+  if (!estadiaId) {
+    return { ok: false, erro: "Estadia não informada." };
+  }
+  if (!valor) {
+    return { ok: false, erro: "Informe a previsão de saída." };
+  }
+  if (!diaValido(valor)) {
+    return { ok: false, erro: "Previsão de saída inválida." };
+  }
+
+  const supabase = await createClient();
+  const { data: atualizada, error } = await supabase
+    .from("estadias")
+    .update({ previsao_saida: valor })
+    .eq("id", estadiaId)
+    .is("data_saida", null)
+    .select("id, policial:policiais(identificacao)")
+    .maybeSingle();
+
+  if (error) {
+    return { ok: false, erro: traduzirErro(error) };
+  }
+
+  revalidatePath("/", "layout");
+
+  if (!atualizada) {
+    return { ok: false, erro: "A saída deste policial já foi registrada." };
+  }
+
+  const policial = atualizada.policial as unknown as { identificacao: string } | null;
+
+  return {
+    ok: true,
+    mensagem: policial
+      ? `Previsão de saída de ${policial.identificacao} atualizada.`
+      : "Previsão de saída atualizada.",
   };
 }
 
@@ -122,7 +199,7 @@ export async function registrarSaida(formData: FormData): Promise<ResultadoAcao>
     .update({ data_saida: data.iso ?? new Date().toISOString() })
     .eq("id", estadiaId)
     .is("data_saida", null)
-    .select("id, policial:policiais(nome_guerra, posto_graduacao)")
+    .select("id, policial:policiais(identificacao)")
     .maybeSingle();
 
   if (error) {
@@ -135,15 +212,12 @@ export async function registrarSaida(formData: FormData): Promise<ResultadoAcao>
     return { ok: false, erro: "A saída deste policial já tinha sido registrada." };
   }
 
-  const policial = atualizada.policial as unknown as {
-    nome_guerra: string;
-    posto_graduacao: string;
-  } | null;
+  const policial = atualizada.policial as unknown as { identificacao: string } | null;
 
   return {
     ok: true,
     mensagem: policial
-      ? `Saída de ${policial.posto_graduacao} ${policial.nome_guerra} registrada.`
+      ? `Saída de ${policial.identificacao} registrada.`
       : "Saída registrada.",
   };
 }

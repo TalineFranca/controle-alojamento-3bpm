@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { Modal } from "@/components/modal";
 import { MensagemErro } from "@/components/mensagem-erro";
 import { useAvisar } from "@/components/avisos";
+import { CORES_ALOJAMENTO } from "@/components/cores";
 import {
   classeBotaoPerigo,
   classeBotaoPerigoSutil,
@@ -62,9 +63,7 @@ export function ListaPoliciais({ policiais }: { policiais: PolicialComSituacao[]
       if (filtro === "ativos" && !p.ativo) return false;
       if (filtro === "desativados" && p.ativo) return false;
       if (!termo) return true;
-      return [p.nome_completo, p.nome_guerra, p.matricula].some((campo) =>
-        normalizar(campo).includes(termo),
-      );
+      return normalizar(p.identificacao).includes(termo);
     });
   }, [policiais, busca, filtro]);
 
@@ -95,7 +94,7 @@ export function ListaPoliciais({ policiais }: { policiais: PolicialComSituacao[]
             type="search"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar por nome, nome de guerra ou matrícula"
+            placeholder="Buscar por nome, posto ou matrícula"
             aria-label="Buscar policial"
             className={`${classeInput} pl-10`}
           />
@@ -144,14 +143,11 @@ export function ListaPoliciais({ policiais }: { policiais: PolicialComSituacao[]
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-semibold text-slate-900">
-                      {policial.posto_graduacao} {policial.nome_guerra}
-                    </p>
+                    <p className="font-semibold text-slate-900">{policial.identificacao}</p>
                     <SeloSituacao policial={policial} />
                   </div>
-                  <p className="mt-0.5 truncate text-sm text-slate-600">{policial.nome_completo}</p>
-                  <p className="text-xs text-slate-500">
-                    Mat. {policial.matricula} · {NOME_SEXO[policial.sexo]}
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {NOME_SEXO[policial.sexo]}
                     {policial.telefone && (
                       <>
                         {" · "}
@@ -238,12 +234,9 @@ function SeloSituacao({ policial }: { policial: PolicialComSituacao }) {
     );
   }
   if (policial.situacao) {
-    const feminino = policial.situacao.alojamento === "FEMININO";
     return (
       <span
-        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-          feminino ? "bg-rose-100 text-rose-700" : "bg-sky-100 text-sky-700"
-        }`}
+        className={`rounded-full px-2 py-0.5 text-xs font-medium ${CORES_ALOJAMENTO[policial.situacao.alojamento].selo}`}
       >
         No Alojamento {NOME_ALOJAMENTO[policial.situacao.alojamento]}
       </span>
@@ -266,7 +259,7 @@ function ConfirmarDesativacao({
   const avisar = useAvisar();
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, iniciarEnvio] = useTransition();
-  const nome = `${policial.posto_graduacao} ${policial.nome_guerra}`;
+  const nome = policial.identificacao;
 
   function confirmar() {
     setErro(null);

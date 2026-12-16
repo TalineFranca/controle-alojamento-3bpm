@@ -1,25 +1,36 @@
 import { CabecalhoPagina } from "@/components/cabecalho-pagina";
+import { CORES_ALOJAMENTO, CORES_PREVISAO } from "@/components/cores";
 import { buscarEstadiasAbertas, buscarPoliciaisAtivos, type EstadiaAberta } from "@/lib/consultas";
-import { formatarDataHora, formatarDuracao } from "@/lib/datas";
+import { formatarDataHora, formatarDuracao, hojeParaInput } from "@/lib/datas";
+import { situacaoPrevisao, type SituacaoPrevisao } from "@/lib/previsao";
 import { ALOJAMENTOS, NOME_ALOJAMENTO, type Alojamento } from "@/lib/tipos";
+import { AlterarPrevisao } from "./_painel/alterar-previsao";
 import { RegistrarEntrada } from "./_painel/registrar-entrada";
 import { RegistrarSaida } from "./_painel/registrar-saida";
 
-const CORES: Record<Alojamento, { card: string; numero: string; faixa: string }> = {
-  FEMININO: {
-    card: "border-rose-200 bg-rose-50 hover:bg-rose-100",
-    numero: "text-rose-700",
-    faixa: "bg-rose-500",
-  },
-  MASCULINO: {
-    card: "border-sky-200 bg-sky-50 hover:bg-sky-100",
-    numero: "text-sky-700",
-    faixa: "bg-sky-500",
-  },
-};
+type EstadiaComSituacao = EstadiaAberta & { situacao: SituacaoPrevisao };
 
 function rotuloPessoas(total: number) {
   return total === 1 ? "pessoa presente" : "pessoas presentes";
+}
+
+function resumoAlertas(estadias: EstadiaComSituacao[]) {
+  const atrasadas = estadias.filter((e) => e.situacao.nivel === "atrasada").length;
+  const hoje = estadias.filter((e) => e.situacao.nivel === "hoje").length;
+  const alertas: { texto: string; classe: string }[] = [];
+  if (atrasadas > 0) {
+    alertas.push({
+      texto: atrasadas === 1 ? "1 atrasada" : `${atrasadas} atrasadas`,
+      classe: CORES_PREVISAO.atrasada.selo,
+    });
+  }
+  if (hoje > 0) {
+    alertas.push({
+      texto: hoje === 1 ? "1 sai hoje" : `${hoje} saem hoje`,
+      classe: CORES_PREVISAO.hoje.selo,
+    });
+  }
+  return alertas;
 }
 
 export default async function PainelPage() {
@@ -28,12 +39,18 @@ export default async function PainelPage() {
     buscarPoliciaisAtivos(),
   ]);
 
+  const hoje = hojeParaInput();
+  const comSituacao: EstadiaComSituacao[] = estadias.map((estadia) => ({
+    ...estadia,
+    situacao: situacaoPrevisao(estadia.previsao_saida, hoje),
+  }));
+
   const presentesIds = new Set(estadias.map((estadia) => estadia.policial.id));
   const disponiveis = ativos.filter((policial) => !presentesIds.has(policial.id));
 
-  const porAlojamento: Record<Alojamento, EstadiaAberta[]> = {
-    FEMININO: estadias.filter((estadia) => estadia.alojamento === "FEMININO"),
-    MASCULINO: estadias.filter((estadia) => estadia.alojamento === "MASCULINO"),
+  const porAlojamento: Record<Alojamento, EstadiaComSituacao[]> = {
+    FEMININO: comSituacao.filter((estadia) => estadia.alojamento === "FEMININO"),
+    MASCULINO: comSituacao.filter((estadia) => estadia.alojamento === "MASCULINO"),
   };
 
   return (
@@ -47,19 +64,32 @@ export default async function PainelPage() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4">
         {ALOJAMENTOS.map((alojamento) => {
           const total = porAlojamento[alojamento].length;
+          const alertas = resumoAlertas(porAlojamento[alojamento]);
           return (
             <a
               key={alojamento}
               href={`#${alojamento.toLowerCase()}`}
-              className={`rounded-2xl border p-4 transition-colors sm:p-5 ${CORES[alojamento].card}`}
+              className={`rounded-2xl border p-4 transition-colors sm:p-5 ${CORES_ALOJAMENTO[alojamento].card}`}
             >
               <p className="text-xs font-medium uppercase tracking-wide text-slate-600 sm:text-sm">
                 Alojamento {NOME_ALOJAMENTO[alojamento]}
               </p>
-              <p className={`mt-2 text-4xl font-bold tabular-nums sm:text-5xl ${CORES[alojamento].numero}`}>
+              <p className={`mt-2 text-4xl font-bold tabular-nums sm:text-5xl ${CORES_ALOJAMENTO[alojamento].numero}`}>
                 {total}
               </p>
               <p className="mt-1 text-xs text-slate-600 sm:text-sm">{rotuloPessoas(total)}</p>
+              {alertas.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {alertas.map((alerta) => (
+                    <span
+                      key={alerta.texto}
+                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${alerta.classe}`}
+                    >
+                      {alerta.texto}
+                    </span>
+                  ))}
+                </div>
+              )}
             </a>
           );
         })}
@@ -77,7 +107,7 @@ export default async function PainelPage() {
               id={`titulo-${alojamento}`}
               className="mb-3 flex items-center gap-2 text-lg font-semibold text-slate-900"
             >
-              <span className={`h-3 w-3 rounded-full ${CORES[alojamento].faixa}`} aria-hidden="true" />
+              <span className={`h-3 w-3 rounded-full ${CORES_ALOJAMENTO[alojamento].ponto}`} aria-hidden="true" />
               Alojamento {NOME_ALOJAMENTO[alojamento]}
               <span className="text-sm font-normal text-slate-500">
                 ({porAlojamento[alojamento].length})
@@ -93,11 +123,11 @@ export default async function PainelPage() {
                 {porAlojamento[alojamento].map((estadia) => (
                   <li
                     key={estadia.id}
-                    className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
+                    className={`flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between ${CORES_PREVISAO[estadia.situacao.nivel].borda}`}
                   >
                     <div className="min-w-0">
                       <p className="font-semibold text-slate-900">
-                        {estadia.policial.posto_graduacao} {estadia.policial.nome_guerra}
+                        {estadia.policial.identificacao}
                       </p>
                       <p className="mt-0.5 text-sm text-slate-600">
                         {estadia.leito ? (
@@ -111,13 +141,28 @@ export default async function PainelPage() {
                       <p className="text-xs text-slate-500">
                         há {formatarDuracao(estadia.data_entrada)}
                       </p>
+                      <p className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-semibold ${CORES_PREVISAO[estadia.situacao.nivel].selo}`}
+                        >
+                          {estadia.situacao.texto}
+                        </span>
+                        {estadia.situacao.data && (
+                          <span className="text-slate-500">
+                            Previsão: {estadia.situacao.data}
+                          </span>
+                        )}
+                      </p>
                       {estadia.observacao && (
                         <p className="mt-1 break-words text-xs italic text-slate-500">
                           {estadia.observacao}
                         </p>
                       )}
                     </div>
-                    <RegistrarSaida estadia={estadia} />
+                    <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex sm:flex-col">
+                      <RegistrarSaida estadia={estadia} />
+                      <AlterarPrevisao estadia={estadia} />
+                    </div>
                   </li>
                 ))}
               </ul>

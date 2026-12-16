@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { CabecalhoPagina } from "@/components/cabecalho-pagina";
+import { CORES_ALOJAMENTO } from "@/components/cores";
 import { Campo } from "@/components/campo";
 import { classeBotaoPrimario, classeBotaoSecundario, classeInput } from "@/components/estilos";
 import {
@@ -11,7 +12,7 @@ import {
   ITENS_POR_PAGINA,
   type FiltrosHistorico,
 } from "@/lib/consultas";
-import { formatarDataHora, formatarDuracao, hojeParaInput } from "@/lib/datas";
+import { formatarDataHora, formatarDia, formatarDuracao, hojeParaInput } from "@/lib/datas";
 import {
   ALOJAMENTOS,
   NOME_ALOJAMENTO,
@@ -122,7 +123,7 @@ export default async function HistoricoPage({ searchParams }: PageProps<"/histor
               <option value="">Todos</option>
               {policiais.map((policial) => (
                 <option key={policial.id} value={policial.id}>
-                  {policial.posto_graduacao} {policial.nome_guerra} · Mat. {policial.matricula}
+                  {policial.identificacao}
                   {policial.ativo ? "" : " (desativado)"}
                 </option>
               ))}
@@ -185,24 +186,19 @@ export default async function HistoricoPage({ searchParams }: PageProps<"/histor
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-semibold text-slate-900">
-                    {estadia.policial.posto_graduacao} {estadia.policial.nome_guerra}
+                    {estadia.policial.identificacao}
                     {!estadia.policial.ativo && (
                       <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700">
                         Desativado
                       </span>
                     )}
                   </p>
-                  <p className="text-xs text-slate-500">
-                    Mat. {estadia.policial.matricula}
-                    {estadia.leito ? ` · Leito ${estadia.leito}` : ""}
-                  </p>
+                  {estadia.leito && (
+                    <p className="text-xs text-slate-500">Leito {estadia.leito}</p>
+                  )}
                 </div>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                    estadia.alojamento === "FEMININO"
-                      ? "bg-rose-100 text-rose-700"
-                      : "bg-sky-100 text-sky-700"
-                  }`}
+                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${CORES_ALOJAMENTO[estadia.alojamento].selo}`}
                 >
                   Alojamento {NOME_ALOJAMENTO[estadia.alojamento]}
                 </span>
@@ -232,6 +228,11 @@ export default async function HistoricoPage({ searchParams }: PageProps<"/histor
                       Saída
                     </dt>
                     <dd className="text-amber-800">Ainda no alojamento</dd>
+                    {estadia.previsao_saida && (
+                      <dd className="text-xs text-amber-700">
+                        Previsão: {formatarDia(estadia.previsao_saida)}
+                      </dd>
+                    )}
                   </div>
                 )}
               </dl>
@@ -239,6 +240,9 @@ export default async function HistoricoPage({ searchParams }: PageProps<"/histor
               <p className="mt-2 text-xs text-slate-500">
                 Permanência: {formatarDuracao(estadia.data_entrada, estadia.data_saida)}
                 {!estadia.data_saida && " até agora"}
+                {estadia.data_saida && estadia.previsao_saida && (
+                  <> · Previsão era {formatarDia(estadia.previsao_saida)}</>
+                )}
               </p>
               {estadia.observacao && (
                 <p className="mt-1 break-words text-xs italic text-slate-500">

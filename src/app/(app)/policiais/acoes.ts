@@ -5,57 +5,20 @@ import { exigirUsuario } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { traduzirErro } from "@/lib/erros";
 import { textoDoForm } from "@/lib/texto";
-import type { ResultadoAcao, Sexo } from "@/lib/tipos";
-
-const LIMITES = {
-  nome_completo: 120,
-  nome_guerra: 40,
-  posto_graduacao: 30,
-  matricula: 20,
-  telefone: 20,
-} as const;
-
-const ROTULOS: Record<keyof typeof LIMITES, string> = {
-  nome_completo: "Nome completo",
-  nome_guerra: "Nome de guerra",
-  posto_graduacao: "Posto/graduação",
-  matricula: "Matrícula",
-  telefone: "Telefone",
-};
+import type { ResultadoAcao } from "@/lib/tipos";
+import { lerDadosPolicial } from "@/lib/validacao-policial";
 
 export async function salvarPolicial(formData: FormData): Promise<ResultadoAcao> {
   await exigirUsuario();
 
   const id = textoDoForm(formData, "id");
-  const dados = {
-    nome_completo: textoDoForm(formData, "nome_completo").replace(/\s+/g, " "),
-    nome_guerra: textoDoForm(formData, "nome_guerra").replace(/\s+/g, " "),
-    posto_graduacao: textoDoForm(formData, "posto_graduacao"),
-    matricula: textoDoForm(formData, "matricula").toUpperCase(),
-    telefone: textoDoForm(formData, "telefone"),
-    sexo: textoDoForm(formData, "sexo") as Sexo,
-  };
-
-  for (const campo of ["nome_completo", "nome_guerra", "posto_graduacao", "matricula"] as const) {
-    if (!dados[campo]) {
-      return { ok: false, erro: `Preencha o campo ${ROTULOS[campo]}.` };
-    }
+  const lidos = lerDadosPolicial(formData);
+  if (lidos.erro !== undefined) {
+    return { ok: false, erro: lidos.erro };
   }
 
-  for (const campo of Object.keys(LIMITES) as (keyof typeof LIMITES)[]) {
-    if (dados[campo].length > LIMITES[campo]) {
-      return {
-        ok: false,
-        erro: `${ROTULOS[campo]} deve ter no máximo ${LIMITES[campo]} caracteres.`,
-      };
-    }
-  }
-
-  if (dados.sexo !== "F" && dados.sexo !== "M") {
-    return { ok: false, erro: "Selecione o sexo." };
-  }
-
-  const registro = { ...dados, telefone: dados.telefone || null };
+  const registro = lidos.dados;
+  const identificacao = registro.identificacao;
   const supabase = await createClient();
 
   const { error } = id
@@ -69,9 +32,7 @@ export async function salvarPolicial(formData: FormData): Promise<ResultadoAcao>
   revalidatePath("/", "layout");
   return {
     ok: true,
-    mensagem: id
-      ? `Dados de ${dados.posto_graduacao} ${dados.nome_guerra} atualizados.`
-      : `${dados.posto_graduacao} ${dados.nome_guerra} cadastrado(a).`,
+    mensagem: id ? `Dados de ${identificacao} atualizados.` : `${identificacao} cadastrado(a).`,
   };
 }
 
@@ -90,7 +51,7 @@ export async function alterarSituacaoPolicial(
     .from("policiais")
     .update({ ativo })
     .eq("id", id)
-    .select("nome_guerra, posto_graduacao")
+    .select("identificacao")
     .maybeSingle();
 
   if (error) {
@@ -101,7 +62,7 @@ export async function alterarSituacaoPolicial(
   }
 
   revalidatePath("/", "layout");
-  const nome = `${data.posto_graduacao} ${data.nome_guerra}`;
+  const nome = data.identificacao;
   return {
     ok: true,
     mensagem: ativo ? `${nome} reativado(a).` : `${nome} desativado(a).`,

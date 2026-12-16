@@ -29,12 +29,23 @@ export async function atualizarSessao(request: NextRequest) {
     },
   );
 
+  const { pathname, search, searchParams } = request.nextUrl;
+
+  if (
+    pathname !== "/auth/confirmar" &&
+    (searchParams.has("token_hash") || searchParams.has("code"))
+  ) {
+    const destino = request.nextUrl.clone();
+    destino.pathname = "/auth/confirmar";
+    return redirecionar(destino, response);
+  }
+
   const { data } = await supabase.auth.getClaims();
   const logado = Boolean(data?.claims?.sub);
-  const { pathname, search } = request.nextUrl;
-  const naLogin = pathname === "/login";
+  const naLogin = ROTAS_SO_SEM_LOGIN.includes(pathname);
+  const rotaPublica = naLogin || ROTAS_PUBLICAS.includes(pathname);
 
-  if (!logado && !naLogin) {
+  if (!logado && !rotaPublica) {
     const destino = request.nextUrl.clone();
     destino.pathname = "/login";
     destino.search = "";
@@ -45,14 +56,15 @@ export async function atualizarSessao(request: NextRequest) {
   }
 
   if (logado && naLogin) {
-    const destino = request.nextUrl.clone();
-    destino.pathname = caminhoSeguro(request.nextUrl.searchParams.get("next"));
-    destino.search = "";
+    const destino = new URL(caminhoSeguro(searchParams.get("next")), request.url);
     return redirecionar(destino, response);
   }
 
   return response;
 }
+
+const ROTAS_SO_SEM_LOGIN = ["/login", "/recuperar-senha"];
+const ROTAS_PUBLICAS = ["/auth/confirmar"];
 
 const CABECALHOS_DE_CACHE = ["cache-control", "expires", "pragma"];
 

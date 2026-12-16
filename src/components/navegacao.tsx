@@ -19,6 +19,11 @@ const ITENS = [
     rotulo: "Histórico",
     icone: "M12 7v5l3 3M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
   },
+  {
+    href: "/usuarios",
+    rotulo: "Usuários",
+    icone: "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3zM12 11a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM7.5 16.5a5 5 0 019 0",
+  },
 ] as const;
 
 function estaAtivo(pathname: string, href: string) {
@@ -75,7 +80,7 @@ export function NavegacaoInferior() {
       className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] sm:hidden"
       aria-label="Navegação principal"
     >
-      <div className="grid grid-cols-3">
+      <div className="grid grid-cols-4">
         {ITENS.map((item) => {
           const ativo = estaAtivo(pathname, item.href);
           return (

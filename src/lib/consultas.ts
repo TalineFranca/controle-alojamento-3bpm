@@ -1,29 +1,27 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { compararNomes } from "@/lib/texto";
 import { fimDoDiaIso, inicioDoDiaIso } from "@/lib/datas";
 import type { Alojamento, Estadia, Policial, Usuario } from "@/lib/tipos";
 
-export type PolicialResumo = Pick<
-  Policial,
-  "id" | "nome_completo" | "nome_guerra" | "posto_graduacao" | "matricula" | "sexo"
->;
+export type PolicialResumo = Pick<Policial, "id" | "identificacao" | "sexo">;
 
 export type EstadiaAberta = Pick<
   Estadia,
-  "id" | "alojamento" | "leito" | "data_entrada" | "observacao"
+  "id" | "alojamento" | "leito" | "data_entrada" | "previsao_saida" | "observacao"
 > & {
   policial: PolicialResumo;
 };
 
-const CAMPOS_POLICIAL_RESUMO = "id, nome_completo, nome_guerra, posto_graduacao, matricula, sexo";
+const CAMPOS_POLICIAL_RESUMO = "id, identificacao, sexo";
 
 export async function buscarEstadiasAbertas(): Promise<EstadiaAberta[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("estadias")
     .select(
-      `id, alojamento, leito, data_entrada, observacao, policial:policiais!inner(${CAMPOS_POLICIAL_RESUMO})`,
+      `id, alojamento, leito, data_entrada, previsao_saida, observacao, policial:policiais!inner(${CAMPOS_POLICIAL_RESUMO})`,
     )
     .is("data_saida", null);
 
@@ -32,7 +30,7 @@ export async function buscarEstadiasAbertas(): Promise<EstadiaAberta[]> {
   }
 
   return ((data ?? []) as unknown as EstadiaAberta[]).sort((a, b) =>
-    compararNomes(a.policial.nome_guerra, b.policial.nome_guerra),
+    compararNomes(a.policial.identificacao, b.policial.identificacao),
   );
 }
 
@@ -48,7 +46,7 @@ export async function buscarPoliciaisAtivos(): Promise<PolicialResumo[]> {
   }
 
   return ((data ?? []) as PolicialResumo[]).sort((a, b) =>
-    compararNomes(a.nome_guerra, b.nome_guerra),
+    compararNomes(a.identificacao, b.identificacao),
   );
 }
 
@@ -57,7 +55,7 @@ export async function buscarPoliciais(): Promise<Policial[]> {
   const { data, error } = await supabase
     .from("policiais")
     .select(
-      "id, nome_completo, nome_guerra, posto_graduacao, matricula, sexo, telefone, ativo, created_at",
+      "id, identificacao, sexo, telefone, ativo, created_at",
     );
 
   if (error) {
@@ -65,7 +63,7 @@ export async function buscarPoliciais(): Promise<Policial[]> {
   }
 
   return ((data ?? []) as Policial[]).sort((a, b) =>
-    compararNomes(a.nome_guerra, b.nome_guerra),
+    compararNomes(a.identificacao, b.identificacao),
   );
 }
 
@@ -99,7 +97,7 @@ export async function buscarHistorico(filtros: FiltrosHistorico) {
   let consulta = supabase
     .from("estadias")
     .select(
-      `id, policial_id, alojamento, leito, data_entrada, data_saida, observacao, registrado_por, saida_registrada_por, created_at, policial:policiais!inner(${CAMPOS_POLICIAL_RESUMO}, ativo)`,
+      `id, policial_id, alojamento, leito, data_entrada, data_saida, previsao_saida, observacao, registrado_por, saida_registrada_por, created_at, policial:policiais!inner(${CAMPOS_POLICIAL_RESUMO}, ativo)`,
       { count: "exact" },
     );
 
@@ -137,4 +135,56 @@ export async function buscarHistorico(filtros: FiltrosHistorico) {
     estadias: (data ?? []) as unknown as EstadiaHistorico[],
     total: count ?? 0,
   };
+}
+
+export type SituacaoUsuario = "ativo" | "pendente" | "nunca_acessou" | "bloqueado";
+
+export type UsuarioSistema = {
+  id: string;
+  email: string;
+  nome: string | null;
+  situacao: SituacaoUsuario;
+  ultimoAcesso: string | null;
+  convidadoEm: string | null;
+};
+
+export async function buscarUsuariosDoSistema(): Promise<UsuarioSistema[]> {
+  const admin = createAdminClient();
+  const [{ data: contas, error }, { data: perfis, error: erroPerfis }] = await Promise.all([
+    admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+    admin.from("usuarios").select("id, nome"),
+  ]);
+
+  if (error || erroPerfis) {
+    throw new Error(
+      `Falha ao carregar os usuários: ${error?.message ?? erroPerfis?.message ?? ""}`,
+    );
+  }
+
+  const nomes = new Map((perfis ?? []).map((perfil) => [perfil.id as string, perfil.nome as string | null]));
+  const agora = Date.now();
+
+  return contas.users
+    .map((conta): UsuarioSistema => {
+      const bloqueado = Boolean(
+        conta.banned_until && new Date(conta.banned_until).getTime() > agora,
+      );
+      let situacao: SituacaoUsuario = "ativo";
+      if (bloqueado) {
+        situacao = "bloqueado";
+      } else if (conta.invited_at && !conta.email_confirmed_at) {
+        situacao = "pendente";
+      } else if (!conta.last_sign_in_at) {
+        situacao = "nunca_acessou";
+      }
+      return {
+        id: conta.id,
+        email: conta.email ?? "",
+        nome: nomes.get(conta.id) ?? null,
+        situacao,
+        ultimoAcesso: conta.last_sign_in_at ?? null,
+        convidadoEm: conta.invited_at ?? null,
+      };
+    })
+    .sort((a, b) => compararNomes(a.nome || a.email, b.nome || b.email));
 }

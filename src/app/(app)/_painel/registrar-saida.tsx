@@ -17,7 +17,7 @@ import { registrarSaida } from "../acoes-estadias";
 
 export function RegistrarSaida({ estadia }: { estadia: EstadiaAberta }) {
   const [aberto, setAberto] = useState(false);
-  const nome = `${estadia.policial.posto_graduacao} ${estadia.policial.nome_guerra}`;
+  const nome = estadia.policial.identificacao;
 
   return (
     <>

@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { caminhoSeguro } from "@/lib/caminho-seguro";
+import { traduzirErroAuth } from "@/lib/erros-auth";
 
 export type EstadoLogin = {
   erro?: string;
@@ -27,7 +28,7 @@ export async function entrar(
   });
 
   if (error) {
-    return { erro: mensagemDeErro(error.code), email };
+    return { erro: traduzirErroAuth(error.code, error.message), email };
   }
 
   redirect(caminhoSeguro(formData.get("next")));
@@ -37,18 +38,4 @@ export async function sair() {
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/login");
-}
-
-function mensagemDeErro(codigo: string | undefined) {
-  switch (codigo) {
-    case "invalid_credentials":
-      return "E-mail ou senha incorretos.";
-    case "email_not_confirmed":
-      return "Este e-mail ainda não foi confirmado. Peça ao administrador para confirmá-lo no Supabase.";
-    case "over_request_rate_limit":
-    case "over_email_send_rate_limit":
-      return "Muitas tentativas. Aguarde alguns minutos e tente novamente.";
-    default:
-      return "Não foi possível entrar. Tente novamente.";
-  }
 }
